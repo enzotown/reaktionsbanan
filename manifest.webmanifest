@@ -1,0 +1,14 @@
+{
+  "name": "Reaktionsbanan — tryck när lyktan lyser",
+  "short_name": "Reaktionsbanan",
+  "description": "Lyktan i skogen tänds och slocknar. Tryck så fort den lyser och följ Kotten längs stigen. Spel för barn 4–7 år.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#a9cdea",
+  "theme_color": "#a9cdea",
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
