@@ -356,18 +356,22 @@ function frame(now) {
 }
 
 function drawHeader() {
-  const size = clamp(L.topH * 0.36, 14, 30);
-  text('Reaktionsbanan', L.pad + 4, L.topH / 2, size, COL.ink, 'left');
+  /* Kotten ligger 12–68 px från hörnet: rubriken börjar först vid 88 px, och på smala
+     skärmar får stjärnraden en egen rad under rubriken i stället för att krocka med den */
+  const narrow = W < 560;
+  const size = narrow ? clamp(L.topH * 0.28, 15, 24) : clamp(L.topH * 0.36, 14, 30);
+  text('Reaktionsbanan', 88, narrow ? L.topH * 0.42 : L.topH / 2, size, COL.ink, 'left');
   // stjärnrad
   const sr = clamp(L.topH * 0.13, 9, 15);
+  const starY = narrow ? L.topH * 0.80 : L.starBox.y;
   const gap = sr * 2.5;
   for (let i = 0; i < RUNDOR; i++) {
     const x = L.starBox.x - (RUNDOR - 1 - i) * gap;
-    if (i < G.stars) star(x, L.starBox.y, sr, COL.star, COL.starD);
+    if (i < G.stars) star(x, starY, sr, COL.star, COL.starD);
     else {
-      ci(x, L.starBox.y, sr * 0.82, 'rgba(255,250,243,.75)');
+      ci(x, starY, sr * 0.82, 'rgba(255,250,243,.75)');
       ctx.strokeStyle = 'rgba(63,58,52,.20)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(x, L.starBox.y, sr * 0.82, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, starY, sr * 0.82, 0, Math.PI * 2); ctx.stroke();
     }
   }
   // hemknapp
