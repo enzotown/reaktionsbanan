@@ -5,6 +5,11 @@
    Tränar: reaktionstid, öga–hand och att vänta på sin tur (impulskontroll). */
 'use strict';
 
+/* Skolappars kodsnutt: rapportera omgångar */
+function skolStart() { try { window.skolappar?.event('round_start'); } catch (e) {} }
+function skolKlar(pct) { try { window.skolappar?.event('round_done', Math.max(0, Math.min(100, Math.round(pct)))); } catch (e) {} }
+function skolNiva(n) { try { window.skolappar?.event('level', Math.max(1, Math.min(50, Math.round(n)))); } catch (e) {} }
+
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 
@@ -567,6 +572,7 @@ function missNow() {
 }
 function finish() {
   G.screen = 'klar';
+  skolKlar(G.hits / RUNDOR * 100);
   G.runs++;
   G.klarade++;
   saveSaved();
@@ -622,6 +628,7 @@ function tapNow() {
 
 function startGame() {
   G.screen = 'spel';
+  skolStart();
   G.hits = 0; G.stars = 0; G.rtList = [];
   G.sparks = []; G.confetti = []; G.hop = 0; G.wiggle = 0; G.lastRt = 0;
   newRound();
