@@ -275,8 +275,9 @@ function drawLamp() {
   if (cordTop > 0) ci(x, cordTop, Math.max(2.5, r * 0.09), 'rgba(63,58,52,.65)');
 
   // bygel och topplock
-  rr(x - r * 0.16, y - r * 1.30, r * 0.32, r * 0.34, r * 0.10);
-  ctx.fillStyle = COL.metalD; ctx.fill();
+  // a ring handle to carry the lantern by
+  ctx.strokeStyle = COL.metalD; ctx.lineWidth = Math.max(2.5, r * 0.09);
+  ctx.beginPath(); ctx.arc(x, y - r * 1.16, r * 0.20, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(x - r * 0.58, y - r * 0.62); ctx.lineTo(x + r * 0.58, y - r * 0.62);
   ctx.lineTo(x + r * 0.36, y - r * 0.98); ctx.lineTo(x - r * 0.36, y - r * 0.98);
@@ -292,10 +293,30 @@ function drawLamp() {
     ctx.beginPath(); ctx.arc(x, y, r * 0.9, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.85)';
     ctx.beginPath(); ctx.ellipse(x, y + r * 0.30, r * 0.20, r * 0.10, 0, 0, Math.PI * 2); ctx.fill();
-  } else {
-    ci(x - r * 0.28, y - r * 0.30, r * 0.24, COL.glassOffL);
-    ci(x - r * 0.16, y - r * 0.44, r * 0.10, 'rgba(255,255,255,.35)');
   }
+  // the candle inside, with its wick (and its flame when lit)
+  rr(x - r * 0.15, y + r * 0.02, r * 0.30, r * 0.66, r * 0.06);
+  ctx.fillStyle = '#f6eedd'; ctx.fill();
+  ctx.strokeStyle = 'rgba(63,58,52,.75)'; ctx.lineWidth = Math.max(1.5, r * 0.05);
+  ctx.beginPath(); ctx.moveTo(x, y + r * 0.02); ctx.lineTo(x, y - r * 0.12); ctx.stroke();
+  if (lit) {
+    ctx.fillStyle = '#fff6d8';
+    ctx.beginPath();
+    ctx.moveTo(x, y - r * 0.52);
+    ctx.quadraticCurveTo(x + r * 0.16, y - r * 0.22, x, y - r * 0.10);
+    ctx.quadraticCurveTo(x - r * 0.16, y - r * 0.22, x, y - r * 0.52);
+    ctx.fill();
+  } else {
+    ci(x - r * 0.44, y - r * 0.34, r * 0.16, COL.glassOffL);
+    ci(x - r * 0.36, y - r * 0.50, r * 0.07, 'rgba(255,255,255,.35)');
+  }
+  // the frame: two bars down the glass
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r * 0.92, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = COL.metal;
+  ctx.fillRect(x - r * 0.62, y - r, r * 0.09, r * 2);
+  ctx.fillRect(x + r * 0.53, y - r, r * 0.09, r * 2);
+  ctx.restore();
   // ram
   ctx.lineWidth = Math.max(3, r * 0.11); ctx.strokeStyle = COL.metal;
   ctx.beginPath(); ctx.arc(x, y, r * 0.92, 0, Math.PI * 2); ctx.stroke();
