@@ -3,8 +3,10 @@
  * ljud/lines.js fyller window.__ROST = { "exakt mening": "filnamn" }.
  *
  *   window.__rost(text)       -> true om en fil spelades (eller försökte spelas)
- *   window.__rost(text, true) -> samma, men stoppar det som spelas först
- *   window.__rostStopp()      -> stoppar pågående fil
+ *   window.__rost(text, true) -> samma (nu finns kvar för gamla anrop)
+ *   window.__rostStopp()      -> stoppar pågående fil och tömmer kön (bara när barnet lämnar
+ *                                skärmen eller trycker på en stopp-knapp)
+ *   window.__rostTalar()      -> true medan en mening spelas eller väntar i kön
  *   window.__rostFinns(text)  -> true om texten har en fil
  *   window.__rostUpplast      -> true när ljudet är upplåst av ett första tryck
  *   window.__rostFel(text)    -> anropas om webbläsaren nekade uppspelningen
@@ -13,11 +15,22 @@
  *  - skapas varje ljud bara en gång och återanvänds (pool),
  *  - låses alla röster upp med ett tystlit tryck på sidan första gången,
  *  - säger appen sin mening direkt i klickhanteraren (se app.js).
+ *
+ * Kö: ingen mening klipps någonsin av. Ett tryck medan en mening hörs väntar
+ * som nästa mening (det senaste trycket vinner); en mening som appen startar
+ * själv ställs sist i kön. Högst 2 meningar väntar (den äldsta som väntar
+ * stryks) och samma mening köas aldrig två gånger i rad. Klippen i en kedja
+ * (__rostFler) är en mening och spelas alltid klart tillsammans.
+ * __rostStopp() (barnet lämnar skärmen, en stopp-knapp) stoppar och tömmer kön.
+ *
+ * Upplåsningen vid första trycket spelar varje fil ljudlöst (muted – iPad och
+ * iPhone bryr sig inte om volume) och rör aldrig en fil som ska höras.
  */
 (function () {
   var ROST = (window.__ROST = window.__ROST || {});
   var pool = {};
   var inne = null;
+  var inneText = null;   /* nyckeln för meningen som hörs (för att inte köa den igen) */
   var serie = 0;
   var misslyckad = null;   /* mening som nekades före första trycket */
   var dbg = [];
@@ -35,6 +48,7 @@
         a.setAttribute('data-fil', id + '.mp3');
         a.load();
       } catch (e) { return null; }
+      a.addEventListener('ended', function () { if (inne === a) nasta(); });
       pool[id] = a;
     }
     return a;
@@ -45,9 +59,76 @@
       try { inne.pause(); } catch (e) {}
       try { inne.currentTime = 0; } catch (e) {}
       inne = null;
+      inneText = null;
     }
   }
-  window.__rostStopp = stopp;
+  window.__rostStopp = function () { ko = []; kedja = []; serie++; stopp(); };   /* serie++: inget nytt försök efter stopp */
+
+  /* ---- kön ---- */
+  /* ko: meningar som väntar (en text, eller en lista klipp som är en mening);
+     kedja: de klipp som är kvar av meningen som hörs nu */
+  var ko = [], kedja = [], koVakt = null, tryckNu = null, forsoker = false;
+  var MAX_KO = 2;
+  function nyckel(rad) { return Array.isArray(rad) ? rad.join('\u0001') : String(rad); }
+  /* sägs meningen inifrån ett tryck (eller en tangent) just nu? då: det trycket */
+  function franTryck() {
+    var e = window.event;
+    return e && e.isTrusted && /^(pointer|mouse|touch|key|click|dblclick)/.test(e.type) ? e : null;
+  }
+  function spelar() { return !!(inne && (forsoker || (!inne.paused && !inne.ended))); }
+  window.__rostTalar = function () { return spelar() || ko.length > 0 || kedja.length > 0; };
+  /* ska filen höras nu eller snart? då får upplåsningen inte röra den */
+  function behovs(a) {
+    if (a === inne) return true;
+    var alla = kedja.slice();
+    for (var i = 0; i < ko.length; i++) alla = alla.concat(ko[i]);
+    for (var j = 0; j < alla.length; j++) if (pool[kolla(alla[j])] === a) return true;
+    return false;
+  }
+  function nasta() {
+    if (spelar()) return;
+    if (kedja.length) { var nyckelNu = inneText; starta(kedja.shift()); inneText = nyckelNu; return; }
+    if (ko.length) spelaRad(ko.shift());
+  }
+  /* en hel mening: en text eller en kedja av klipp */
+  function spelaRad(rad) {
+    var lista = Array.isArray(rad) ? rad.slice() : [String(rad)];
+    kedja = lista.slice(1);
+    var ok = starta(lista[0]);
+    if (ok) inneText = nyckel(rad);
+    if (kedja.length) vakta();
+    return ok;
+  }
+  /* lägg en mening i kön: aldrig samma två gånger i rad, högst MAX_KO väntar */
+  function koa(rad) {
+    var sista = ko.length ? nyckel(ko[ko.length - 1]) : inneText;
+    if (sista !== nyckel(rad)) { ko.push(rad); if (ko.length > MAX_KO) ko.shift(); }
+    vakta();
+    return true;
+  }
+  function sag(rad) {
+    var e = franTryck();
+    if (e && e !== tryckNu) {
+      tryckNu = e;
+      /* barnets tryck: inget spelas -> direkt (Safari kräver det inifrån trycket) */
+      if (!spelar() && !kedja.length) { ko = []; return spelaRad(rad); }
+      /* något spelas: låt det tala klart, det senaste trycket väntar näst på tur */
+      ko = (inneText === nyckel(rad)) ? [] : [rad];
+      vakta();
+      return true;
+    }
+    if (spelar() || ko.length || kedja.length) return koa(rad);
+    return spelaRad(rad);
+  }
+  /* reserv om 'ended' aldrig kommer (nekad, fel, avbruten) */
+  function vakta() {
+    if (koVakt) return;
+    koVakt = setInterval(function () {
+      if (!ko.length && !kedja.length) { clearInterval(koVakt); koVakt = null; return; }
+      nasta();
+    }, 400);
+  }
+  function kolla(text) { return ROST[String(text).trim()]; }
   window.__rostFinns = function (text) { return !!(text && ROST[String(text).trim()]); };
 
   /* play() kan avbrytas av att en annan röst pausas i samma andetag
@@ -59,10 +140,12 @@
       log('fel ' + (e && e.name) + ' min=' + min + ' serie=' + serie + ' pausad=' + a.paused + ' tid=' + a.currentTime.toFixed(2));
       if (min !== serie) return;   /* ett äldre play() som avbröts – strunt i det */
       if (e && e.name === 'AbortError' && forsok < 3) {
-        setTimeout(function () { if (min === serie) spela(a, text, forsok + 1, min); }, 90);
+        forsoker = true;
+        setTimeout(function () { forsoker = false; if (min === serie) spela(a, text, forsok + 1, min); }, 90);
         return;
       }
       if (inne === a) inne = null;
+      nasta();
       if (e && (e.name === 'NotAllowedError' || e.name === 'NotSupportedError')) misslyckad = text;
       log('nekad: ' + text.slice(0, 24));
       if (window.__rostFel) window.__rostFel(text, e);
@@ -70,18 +153,22 @@
   }
 
   window.__rost = function (text, nu) {
-    if (!text) return false;
-    var id = ROST[String(text).trim()];
-    if (!id) return false;
-    if (nu) stopp();
-    var a = element(id);
+    if (!text || !kolla(text)) return false;
+    return sag(String(text));
+  };
+
+  function starta(text) {
+    var id = kolla(text);
+    var a = id && element(id);
     if (!a) return false;
     /* En röst i taget – men pausa inte den fil vi just ska spela om:
        pause() + play() i samma andetag ger AbortError i Safari. */
     log('spela ' + id + ' serie=' + (serie + 1) + ' inne=' + (inne ? (inne.getAttribute('data-fil') || '?') : 'null') + ' pausad=' + (inne ? inne.paused : '-'));
     if (inne && inne !== a) stopp();
     inne = a;
+    inneText = String(text);
     try { a.currentTime = 0; } catch (e) {}
+    a.muted = false;
     a.volume = 1;
     spela(a, String(text), 1, ++serie);
     return true;
@@ -92,27 +179,11 @@
   window.__rostFler = function (texter) {
     if (!texter || !texter.length) return false;
     for (var i = 0; i < texter.length; i++) {
-      if (!ROST[String(texter[i]).trim()]) return false;
+      if (!kolla(texter[i])) return false;
     }
-    var kvar = texter.slice(1);
-    if (!window.__rost(texter[0])) return false;
-    var a = inne;
-    if (!a) return false;
-    var klar = false;
-    var nasta = function () {
-      if (klar) return;
-      klar = true;
-      a.removeEventListener('ended', nasta);
-      clearTimeout(vakt);
-      if (!kvar.length) return;
-      window.__rost(kvar.shift());
-      a = inne;
-      if (a) a.addEventListener('ended', nasta);
-    };
-    /* reserv om 'ended' aldrig kommer (t.ex. avbruten uppspelning) */
-    var vakt = setTimeout(nasta, 6000);
-    a.addEventListener('ended', nasta);
-    return true;
+    var rad = [];
+    for (var j = 0; j < texter.length; j++) rad.push(String(texter[j]));
+    return sag(rad.length === 1 ? rad[0] : rad);
   };
 
   /* Lås upp ljudet vid första trycket: spela varje röst tyst en kort stund.
@@ -128,19 +199,24 @@
     for (var k in ROST) {
       if (!Object.prototype.hasOwnProperty.call(ROST, k)) continue;
       (function (a) {
-        if (!a) return;
+        if (!a || behovs(a)) return;   /* den här ska höras – lås inte upp den med en paus */
+        a.muted = true;
         a.volume = 0;
+        var tillbaka = function () { a.muted = false; a.volume = 1; };
         var p = a.play();
         if (p && p.then) {
           p.then(function () {
             setTimeout(function () {
-              if (inne === a) { a.volume = 1; return; }  /* rösten spelar nu – pausa inte */
+              /* rösten spelar den nu – pausa inte. En fil som bara väntar i kön
+                 stoppas tyst här och spelas från början när det blir dess tur
+                 (annars hördes den ovanpå meningen före). */
+              if (a === inne) { tillbaka(); return; }
               try { a.pause(); a.currentTime = 0; } catch (e) {}
-              a.volume = 1;
+              tillbaka();
             }, 120);
-          }).catch(function () { a.volume = 1; });
+          }).catch(tillbaka);
         } else {
-          a.volume = 1;
+          tillbaka();
         }
       })(element(ROST[k]));
     }

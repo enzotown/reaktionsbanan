@@ -658,7 +658,7 @@ function startGame() {
 }
 
 function doHit(h) {
-  if (h.id === 'hem') { G.screen = 'intro'; G.sparks = []; G.confetti = []; return; }
+  if (h.id === 'hem') { if (window.__rostStopp) window.__rostStopp(); G.screen = 'intro'; G.sparks = []; G.confetti = []; return; }
   if (h.id === 'play' || h.id === 'igen') { startGame(); return; }
 }
 function hitAt(p) {
