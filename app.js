@@ -431,8 +431,10 @@ function drawBigButton(b, id, col, colD, pulse) {
 }
 
 function drawIntro() {
-  const ty = L.lamp.y - L.lamp.r * 1.6;
-  text('Tänd lyktan!', W / 2, ty, clamp(Math.min(W, H) * 0.062, 22, 44), COL.ink);
+  /* rubriken ovanför snörets fäste, så att snöre och ring inte går genom texten */
+  const tfs = clamp(Math.min(W, H) * 0.062, 22, 44);
+  const ty = L.lamp.y - L.lamp.r * 1.5 - tfs * 0.62 - 6;
+  text('Tänd lyktan!', W / 2, ty, tfs, COL.ink);
   text('Tryck så fort lyktan lyser', W / 2, L.lamp.y + L.lamp.r * 1.15, clamp(Math.min(W, H) * 0.034, 12, 20), COL.dim, 'center', 'normal');
   // Kotten vinkar på stigen
   const x = L.x0 + (L.x1 - L.x0) * 0.12;
